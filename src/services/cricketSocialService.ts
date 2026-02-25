@@ -64,16 +64,23 @@ export const rosterService = {
 
 // ── Tournaments ──
 export const tournamentService = {
-  create: (data: { name: string; boardId: string; format?: string; oversPerInning?: number; startDate?: string; endDate?: string }) =>
+  create: (data: { name: string; boardId: string; format?: string; oversPerInning?: number; maxPlayersPerTeam?: number; startDate?: Date; endDate?: Date }) =>
     api.post<Tournament>('/tournaments', data),
   getById: (id: string) => api.get<Tournament>(`/tournaments/${id}`),
   getByBoard: (boardId: string, page = 1, pageSize = 20) =>
     api.get<PagedResponse<Tournament>>(`/tournaments/board/${boardId}`, { params: { page, pageSize } }),
   getUpcoming: (page = 1, pageSize = 20) => api.get<PagedResponse<Tournament>>('/tournaments/upcoming', { params: { page, pageSize } }),
-  createMatch: (data: { tournamentId: string; homeTeamId: string; awayTeamId: string; groundId?: string; scheduledAt: string }) =>
+  update: (id: string, data: { name?: string; format?: string; oversPerInning?: number; maxPlayersPerTeam?: number; startDate?: Date; endDate?: Date }) =>
+    api.put<Tournament>(`/tournaments/${id}`, data),
+  cancel: (id: string) => api.delete(`/tournaments/${id}`),
+  createMatch: (data: { tournamentId: string; homeTeamId: string; awayTeamId: string; groundId?: string; umpireId?: string; scorerId?: string; scheduledAt: string }) =>
     api.post<Match>('/tournaments/matches', data),
+  updateMatch: (id: string, data: { groundId?: string; umpireId?: string; scorerId?: string; scheduledAt?: string }) =>
+    api.put<Match>(`/tournaments/matches/${id}`, data),
   getMatches: (tournamentId: string) => api.get<Match[]>(`/tournaments/${tournamentId}/matches`),
   cancelMatch: (matchId: string) => api.delete(`/tournaments/matches/${matchId}`),
+  bulkCancelMatches: (tournamentId: string, startDate: string, endDate: string) =>
+    api.post(`/tournaments/${tournamentId}/bulk-cancel`, { startDate, endDate }),
 };
 
 // ── Scoring ──
@@ -156,9 +163,7 @@ export const leagueService = {
   getGrounds: () => api.get<Ground[]>('/league/grounds'),
   deleteGround: (groundId: string) => api.delete(`/league/grounds/${groundId}`),
   // Tournament Management
-  updateTournament: (tournamentId: string, data: any) => api.put<Tournament>(`/league/tournaments/${tournamentId}`, data),
-  cancelTournament: (tournamentId: string) => api.post(`/league/tournaments/${tournamentId}/cancel`),
-  // Schedule
+  cancelTournament: (tournamentId: string) => api.delete(`/tournaments/${tournamentId}`),
   getSchedule: (boardId: string, from: string, to: string) =>
     api.get<Match[]>(`/league/boards/${boardId}/schedule`, { params: { from, to } }),
   assignUmpire: (matchId: string, umpireId: string) => api.put(`/league/matches/${matchId}/umpire/${umpireId}`),

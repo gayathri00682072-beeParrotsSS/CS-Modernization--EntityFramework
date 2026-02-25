@@ -102,9 +102,16 @@ export interface Match {
   id: string;
   tournamentId: string;
   tournamentName: string;
+  homeTeamId?: string;
   homeTeamName: string;
+  awayTeamId?: string;
   awayTeamName: string;
+  groundId?: string;
   groundName?: string;
+  umpireId?: string;
+  umpireName?: string;
+  scorerId?: string;
+  scorerName?: string;
   scheduledAt: string;
   status: string;
   result?: string;
