@@ -225,6 +225,7 @@ public class Feed
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<FeedComment> Comments { get; set; } = new List<FeedComment>();
+    public ICollection<FeedLike> Likes { get; set; } = new List<FeedLike>();
 }
 
 public class FeedComment
@@ -235,6 +236,16 @@ public class FeedComment
     public Guid UserId { get; set; }
     public ApplicationUser User { get; set; } = null!;
     public string Content { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class FeedLike
+{
+    public Guid Id { get; set; }
+    public Guid FeedId { get; set; }
+    public Feed Feed { get; set; } = null!;
+    public Guid UserId { get; set; }
+    public ApplicationUser User { get; set; } = null!;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
@@ -382,6 +393,9 @@ public class BoardFeed
     public int LikesCount { get; set; }
     public int CommentsCount { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public ICollection<BoardFeedComment> Comments { get; set; } = new List<BoardFeedComment>();
+    public ICollection<BoardFeedLike> Likes { get; set; } = new List<BoardFeedLike>();
 }
 
 public class BoardFeedComment
@@ -392,6 +406,16 @@ public class BoardFeedComment
     public Guid UserId { get; set; }
     public ApplicationUser User { get; set; } = null!;
     public string Content { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class BoardFeedLike
+{
+    public Guid Id { get; set; }
+    public Guid BoardFeedId { get; set; }
+    public BoardFeed BoardFeed { get; set; } = null!;
+    public Guid UserId { get; set; }
+    public ApplicationUser User { get; set; } = null!;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

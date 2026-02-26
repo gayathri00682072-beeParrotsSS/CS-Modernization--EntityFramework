@@ -60,16 +60,18 @@ public interface IScoringService
 {
     Task<ScorecardDto?> GetScorecardAsync(Guid matchId);
     Task<ScorecardDto> CreateScorecardAsync(Guid matchId, string tossWonBy, string tossDecision);
+    Task<ScorecardDto> CreateInningsAsync(Guid scorecardId, CreateInningsRequest request);
     Task<LiveScoreDto> RecordBallAsync(BallUpdateDto ball);
     Task LockScorecardAsync(Guid scorecardId);
-    Task UnlockScorecardAsync(Guid scorecardId, string verificationCode);
+    Task<ScorecardUnlockResponse> UnlockScorecardAsync(Guid scorecardId, UnlockScorecardRequest request);
 }
 
 public interface IFeedService
 {
     Task<FeedDto> CreateAsync(Guid userId, CreateFeedRequest request);
     Task<PagedResponse<FeedDto>> GetFeedAsync(Guid userId, int page, int pageSize);
-    Task LikeAsync(Guid feedId, Guid userId);
+    Task<LikeActionResponse> LikeAsync(Guid feedId, Guid userId);
+    Task<UnlikeActionResponse> UnlikeAsync(Guid feedId, Guid userId);
     Task<CommentDto> AddCommentAsync(Guid feedId, Guid userId, CreateCommentRequest request);
     Task<List<CommentDto>> GetCommentsAsync(Guid feedId);
     Task DeleteAsync(Guid feedId, Guid userId);
@@ -103,7 +105,10 @@ public interface IBoardDetailService
     // Pitch (Board Feed)
     Task<PagedResponse<BoardFeedDto>> GetBoardFeedsAsync(Guid boardId, int page, int pageSize);
     Task<BoardFeedDto> CreateBoardFeedAsync(Guid boardId, Guid userId, CreateBoardFeedRequest request);
-    Task LikeBoardFeedAsync(Guid feedId, Guid userId);
+    Task<LikeActionResponse> LikeBoardFeedAsync(Guid feedId, Guid userId);
+    Task<UnlikeActionResponse> UnlikeBoardFeedAsync(Guid feedId, Guid userId);
+    Task<BoardFeedCommentDto> AddBoardFeedCommentAsync(Guid boardFeedId, Guid userId, CreateBoardFeedCommentRequest request);
+    Task<List<BoardFeedCommentDto>> GetBoardFeedCommentsAsync(Guid boardFeedId);
     Task DeleteBoardFeedAsync(Guid feedId, Guid userId);
 
     // Score

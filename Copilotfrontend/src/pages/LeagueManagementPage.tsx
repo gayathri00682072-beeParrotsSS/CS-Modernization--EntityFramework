@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { boardService, leagueService, tournamentService } from '../services/cricketSocialService';
+import { boardService, leagueService, rosterService, tournamentService } from '../services/cricketSocialService';
 import type { Umpire, Ground, Tournament, Match, LeagueApplication, Invoice } from '../types';
 
 type LeagueTab = 'dashboard' | 'umpires' | 'grounds' | 'schedule' | 'tournaments' | 'applications' | 'invoices';
@@ -214,16 +214,94 @@ function GroundsTab() {
 
 // ── TOURNAMENTS TAB ──
 function TournamentsTab({ boardId }: { boardId: string }) {
+  const [showForm, setShowForm] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [format, setFormat] = useState('T20');
+  const [overs, setOvers] = useState('20');
+  const [maxPlayers, setMaxPlayers] = useState('11');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  
   const qc = useQueryClient();
   const { data: tournaments } = useQuery({ queryKey: ['tournaments', boardId], queryFn: () => tournamentService.getByBoard(boardId).then(r => r.data) });
+  
+  const createMutation = useMutation({
+    mutationFn: () => tournamentService.create({
+      name, boardId, format, oversPerInning: parseInt(overs), maxPlayersPerTeam: parseInt(maxPlayers),
+      startDate: startDate ? new Date(startDate) : undefined, endDate: endDate ? new Date(endDate) : undefined
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tournaments', boardId] });
+      setShowForm(false);
+      resetForm();
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: () => tournamentService.update(editId!, {
+      name, format, oversPerInning: parseInt(overs), maxPlayersPerTeam: parseInt(maxPlayers),
+      startDate: startDate ? new Date(startDate) : undefined, endDate: endDate ? new Date(endDate) : undefined
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tournaments', boardId] });
+      setEditId(null);
+      resetForm();
+    },
+  });
+
   const cancelMutation = useMutation({
-    mutationFn: (id: string) => leagueService.cancelTournament(id),
+    mutationFn: (id: string) => tournamentService.cancel(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tournaments', boardId] }),
   });
 
+  const resetForm = () => {
+    setName('');
+    setFormat('T20');
+    setOvers('20');
+    setMaxPlayers('11');
+    setStartDate('');
+    setEndDate('');
+  };
+
+  const handleEdit = (t: Tournament) => {
+    setEditId(t.id);
+    setName(t.name);
+    setFormat(t.format || 'T20');
+    setOvers(t.oversPerInning?.toString() || '20');
+    setMaxPlayers(t.maxPlayersPerTeam?.toString() || '11');
+    setStartDate(t.startDate ? new Date(t.startDate).toISOString().split('T')[0] : '');
+    setEndDate(t.endDate ? new Date(t.endDate).toISOString().split('T')[0] : '');
+  };
+
+  const isLoading = createMutation.isPending || updateMutation.isPending;
+
   return (
     <div className="animate-fade-in">
-      <h2 className="text-xl font-bold text-gray-800 mb-6">Tournaments</h2>
+      <div className="flex justify-between items-center mb-6">
+        <h2 className="text-xl font-bold text-gray-800">Tournaments</h2>
+        <button onClick={() => { setEditId(null); resetForm(); setShowForm(!showForm); }} className="btn-primary text-sm px-4">{showForm ? 'Cancel' : '+ Create Tournament'}</button>
+      </div>
+
+      {showForm && (
+        <div className="card mb-6">
+          <h3 className="font-semibold mb-4">{editId ? 'Edit Tournament' : 'Create Tournament'}</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Name *</label><input value={name} onChange={e => setName(e.target.value)} className="input-field" placeholder="Tournament name" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Format</label>
+              <select value={format} onChange={e => setFormat(e.target.value)} className="input-field">
+                <option>T20</option><option>ODI</option><option>Test</option><option>Custom</option>
+              </select>
+            </div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Overs per Innings</label><input type="number" value={overs} onChange={e => setOvers(e.target.value)} className="input-field" placeholder="20" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Max Players per Team</label><input type="number" value={maxPlayers} onChange={e => setMaxPlayers(e.target.value)} className="input-field" placeholder="11" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label><input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="input-field" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1">End Date</label><input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="input-field" /></div>
+          </div>
+          <button onClick={() => editId ? updateMutation.mutate() : createMutation.mutate()} disabled={!name || isLoading} className="btn-primary text-sm px-6 mt-4">{isLoading ? 'Saving...' : editId ? 'Update' : 'Create'}</button>
+        </div>
+      )}
+
       <div className="card">
         <table className="w-full text-sm">
           <thead><tr className="border-b text-left text-gray-500"><th className="pb-3">Name</th><th className="pb-3">Format</th><th className="pb-3">Matches</th><th className="pb-3">Dates</th><th className="pb-3">Status</th><th className="pb-3">Actions</th></tr></thead>
@@ -235,9 +313,14 @@ function TournamentsTab({ boardId }: { boardId: string }) {
                 <td className="py-3">{t.matchCount}</td>
                 <td className="py-3 text-xs">{t.startDate ? new Date(t.startDate).toLocaleDateString() : '-'} — {t.endDate ? new Date(t.endDate).toLocaleDateString() : '-'}</td>
                 <td className="py-3"><span className={`px-2 py-1 rounded-full text-xs ${t.status === 'Cancelled' ? 'bg-red-100 text-red-700' : t.status === 'Completed' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{t.status}</span></td>
-                <td className="py-3">{t.status !== 'Cancelled' && t.status !== 'Completed' && (
-                  <button onClick={() => cancelMutation.mutate(t.id)} className="text-red-500 hover:text-red-700 text-xs">Cancel</button>
-                )}</td>
+                <td className="py-3 flex gap-2">
+                  {t.status !== 'Cancelled' && t.status !== 'Completed' && (
+                    <>
+                      <button onClick={() => { handleEdit(t); setShowForm(true); }} className="text-blue-500 hover:text-blue-700 text-xs">Edit</button>
+                      <button onClick={() => cancelMutation.mutate(t.id)} className="text-red-500 hover:text-red-700 text-xs">Cancel</button>
+                    </>
+                  )}
+                </td>
               </tr>
             ))}
             {(!tournaments?.items.length) && <tr><td colSpan={6} className="py-8 text-center text-gray-400">No tournaments yet.</td></tr>}
@@ -253,41 +336,216 @@ function ScheduleTab({ boardId }: { boardId: string }) {
   const today = new Date();
   const [from, setFrom] = useState(new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0]);
   const [to, setTo] = useState(new Date(today.getFullYear(), today.getMonth() + 2, 0).toISOString().split('T')[0]);
+  const [editMatchId, setEditMatchId] = useState<string | null>(null);
+  const [editGround, setEditGround] = useState('');
+  const [editUmpire, setEditUmpire] = useState('');
+  const [editScorer, setEditScorer] = useState('');
+  const [showCreate, setShowCreate] = useState(false);
+  const [newTournamentId, setNewTournamentId] = useState('');
+  const [newHomeTeamId, setNewHomeTeamId] = useState('');
+  const [newAwayTeamId, setNewAwayTeamId] = useState('');
+  const [newGroundId, setNewGroundId] = useState('');
+  const [newUmpireId, setNewUmpireId] = useState('');
+  const [newScorerId, setNewScorerId] = useState('');
+  const [newScheduledAt, setNewScheduledAt] = useState('');
+  
   const qc = useQueryClient();
   const { data: matches } = useQuery({
     queryKey: ['schedule', boardId, from, to],
     queryFn: () => leagueService.getSchedule(boardId, from, to).then(r => r.data),
     enabled: !!from && !!to,
   });
-  const cancelMutation = useMutation({
+  const { data: tournaments } = useQuery({
+    queryKey: ['tournaments', boardId],
+    queryFn: () => tournamentService.getByBoard(boardId).then(r => r.data),
+  });
+  const { data: rosters } = useQuery({
+    queryKey: ['rosters', boardId],
+    queryFn: () => rosterService.getByBoard(boardId).then(r => r.data),
+  });
+  const { data: umpires } = useQuery({ queryKey: ['umpires', boardId], queryFn: () => leagueService.getUmpires(boardId).then(r => r.data), enabled: !!boardId });
+  const { data: grounds } = useQuery({ queryKey: ['grounds'], queryFn: () => leagueService.getGrounds().then(r => r.data) });
+
+  const updateMatchMutation = useMutation({
+    mutationFn: () => tournamentService.updateMatch(editMatchId!, {
+      groundId: editGround || undefined,
+      umpireId: editUmpire || undefined,
+      scorerId: editScorer || undefined,
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['schedule', boardId] });
+      setEditMatchId(null);
+      setEditGround('');
+      setEditUmpire('');
+      setEditScorer('');
+    },
+  });
+
+  const bulkCancelMutation = useMutation({
     mutationFn: () => leagueService.cancelGames(boardId, from, to),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['schedule', boardId] }),
   });
+
+  const createMatchMutation = useMutation({
+    mutationFn: () => tournamentService.createMatch({
+      tournamentId: newTournamentId,
+      homeTeamId: newHomeTeamId,
+      awayTeamId: newAwayTeamId,
+      groundId: newGroundId || undefined,
+      umpireId: newUmpireId || undefined,
+      scorerId: newScorerId || undefined,
+      scheduledAt: new Date(newScheduledAt).toISOString(),
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['schedule', boardId] });
+      setShowCreate(false);
+      resetCreateForm();
+    },
+  });
+
+  const handleEditMatch = (m: Match) => {
+    setEditMatchId(m.id);
+    setEditGround(m.groundId || '');
+    setEditUmpire(m.umpireId || '');
+    setEditScorer(m.scorerId || '');
+  };
+
+  const resetCreateForm = () => {
+    setNewTournamentId('');
+    setNewHomeTeamId('');
+    setNewAwayTeamId('');
+    setNewGroundId('');
+    setNewUmpireId('');
+    setNewScorerId('');
+    setNewScheduledAt('');
+  };
 
   const statusColor = (s: string) => s === 'Scheduled' ? 'bg-blue-100 text-blue-700' : s === 'Live' ? 'bg-green-100 text-green-700' : s === 'Completed' ? 'bg-gray-100 text-gray-600' : 'bg-red-100 text-red-700';
 
   return (
     <div className="animate-fade-in">
-      <h2 className="text-xl font-bold text-gray-800 mb-6">Schedule</h2>
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="text-xl font-bold text-gray-800">Schedule</h2>
+        <button onClick={() => { setShowCreate(!showCreate); if (!showCreate) resetCreateForm(); }} className="btn-primary text-sm px-4">
+          {showCreate ? 'Cancel' : '+ Create Match'}
+        </button>
+      </div>
+
+      {showCreate && (
+        <div className="card mb-6">
+          <h3 className="font-semibold mb-4">Create Match Schedule</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Tournament *</label>
+              <select value={newTournamentId} onChange={e => setNewTournamentId(e.target.value)} className="input-field">
+                <option value="">Select Tournament</option>
+                {tournaments?.items.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Home Team *</label>
+              <select value={newHomeTeamId} onChange={e => { setNewHomeTeamId(e.target.value); if (e.target.value === newAwayTeamId) setNewAwayTeamId(''); }} className="input-field">
+                <option value="">Select Home Team</option>
+                {rosters?.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Away Team *</label>
+              <select value={newAwayTeamId} onChange={e => setNewAwayTeamId(e.target.value)} className="input-field">
+                <option value="">Select Away Team</option>
+                {rosters?.filter(r => r.id !== newHomeTeamId).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Ground</label>
+              <select value={newGroundId} onChange={e => setNewGroundId(e.target.value)} className="input-field">
+                <option value="">Select Ground</option>
+                {grounds?.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Umpire</label>
+              <select value={newUmpireId} onChange={e => setNewUmpireId(e.target.value)} className="input-field">
+                <option value="">Select Umpire</option>
+                {umpires?.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Scorer</label>
+              <select value={newScorerId} onChange={e => setNewScorerId(e.target.value)} className="input-field">
+                <option value="">Select Scorer</option>
+                {umpires?.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Date & Time *</label>
+              <input type="datetime-local" value={newScheduledAt} onChange={e => setNewScheduledAt(e.target.value)} className="input-field" />
+            </div>
+          </div>
+          <button
+            onClick={() => createMatchMutation.mutate()}
+            disabled={!newTournamentId || !newHomeTeamId || !newAwayTeamId || !newScheduledAt || createMatchMutation.isPending}
+            className="btn-primary text-sm px-6 mt-4"
+          >
+            {createMatchMutation.isPending ? 'Creating...' : 'Create Match'}
+          </button>
+        </div>
+      )}
+
       <div className="card mb-6">
         <div className="flex flex-wrap gap-4 items-end">
           <div><label className="block text-sm font-medium text-gray-700 mb-1">From</label><input type="date" value={from} onChange={e => setFrom(e.target.value)} className="input-field" /></div>
           <div><label className="block text-sm font-medium text-gray-700 mb-1">To</label><input type="date" value={to} onChange={e => setTo(e.target.value)} className="input-field" /></div>
-          <button onClick={() => cancelMutation.mutate()} className="px-4 py-2 bg-red-500 text-white rounded-lg text-sm hover:bg-red-600">Cancel Games in Range</button>
+          <button onClick={() => bulkCancelMutation.mutate()} disabled={bulkCancelMutation.isPending} className="px-4 py-2 bg-red-500 text-white rounded-lg text-sm hover:bg-red-600 disabled:opacity-50">{bulkCancelMutation.isPending ? 'Cancelling...' : 'Cancel Games in Range'}</button>
         </div>
       </div>
+
+      {editMatchId && (
+        <div className="card mb-6 bg-blue-50 border-l-4 border-blue-400 p-5">
+          <h3 className="font-semibold mb-4 text-gray-800">Edit Match</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Ground</label>
+              <select value={editGround} onChange={e => setEditGround(e.target.value)} className="input-field">
+                <option value="">Select Ground</option>
+                {grounds?.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Umpire</label>
+              <select value={editUmpire} onChange={e => setEditUmpire(e.target.value)} className="input-field">
+                <option value="">Select Umpire</option>
+                {umpires?.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Scorer</label>
+              <select value={editScorer} onChange={e => setEditScorer(e.target.value)} className="input-field">
+                <option value="">Select Scorer</option>
+                {umpires?.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="flex gap-2 mt-4">
+            <button onClick={() => updateMatchMutation.mutate()} disabled={updateMatchMutation.isPending} className="btn-primary text-sm px-6">{updateMatchMutation.isPending ? 'Saving...' : 'Save'}</button>
+            <button onClick={() => { setEditMatchId(null); setEditGround(''); setEditUmpire(''); setEditScorer(''); }} className="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-400">Cancel</button>
+          </div>
+        </div>
+      )}
+
       <div className="card">
         <table className="w-full text-sm">
-          <thead><tr className="border-b text-left text-gray-500"><th className="pb-3">Tournament</th><th className="pb-3">Home</th><th className="pb-3">Away</th><th className="pb-3">Ground</th><th className="pb-3">Date</th><th className="pb-3">Status</th></tr></thead>
+          <thead><tr className="border-b text-left text-gray-500"><th className="pb-3">Tournament</th><th className="pb-3">Home</th><th className="pb-3">Away</th><th className="pb-3">Ground</th><th className="pb-3">Umpire</th><th className="pb-3">Scorer</th><th className="pb-3">Date</th><th className="pb-3">Status</th><th className="pb-3">Actions</th></tr></thead>
           <tbody>
             {matches?.map(m => (
               <tr key={m.id} className="border-b last:border-b-0 hover:bg-gray-50">
-                <td className="py-3">{m.tournamentName}</td><td className="py-3 font-medium">{m.homeTeamName}</td><td className="py-3 font-medium">{m.awayTeamName}</td>
-                <td className="py-3">{m.groundName || '-'}</td><td className="py-3 text-xs">{new Date(m.scheduledAt).toLocaleString()}</td>
+                <td className="py-3 text-xs">{m.tournamentName}</td><td className="py-3 font-medium text-sm">{m.homeTeamName}</td><td className="py-3 font-medium text-sm">{m.awayTeamName}</td>
+                <td className="py-3 text-xs">{m.groundName || '-'}</td><td className="py-3 text-xs">{m.umpireName || '-'}</td><td className="py-3 text-xs">{m.scorerName || '-'}</td><td className="py-3 text-xs">{new Date(m.scheduledAt).toLocaleString()}</td>
                 <td className="py-3"><span className={`px-2 py-1 rounded-full text-xs ${statusColor(m.status)}`}>{m.status}</span></td>
+                <td className="py-3 text-xs">{m.status === 'Scheduled' && <button onClick={() => handleEditMatch(m)} className="text-blue-500 hover:text-blue-700">Assign</button>}</td>
               </tr>
             ))}
-            {(!matches?.length) && <tr><td colSpan={6} className="py-8 text-center text-gray-400">No matches in selected date range.</td></tr>}
+            {(!matches?.length) && <tr><td colSpan={9} className="py-8 text-center text-gray-400">No matches in selected date range.</td></tr>}
           </tbody>
         </table>
       </div>

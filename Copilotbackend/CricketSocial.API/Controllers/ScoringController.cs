@@ -30,6 +30,14 @@ public class ScoringController : ControllerBase
         return Created("", result);
     }
 
+    /// <summary>POST /api/v1/scoring/{scorecardId}/innings — Create innings with batting/bowling teams</summary>
+    [HttpPost("{scorecardId:guid}/innings")]
+    public async Task<ActionResult<ScorecardDto>> CreateInnings(Guid scorecardId, [FromBody] CreateInningsRequest req)
+    {
+        var result = await _scoringService.CreateInningsAsync(scorecardId, req);
+        return Ok(result);
+    }
+
     /// <summary>POST /api/v1/scoring/{matchId}/ball — Live ball update (also sent via SignalR)</summary>
     [HttpPost("{matchId:guid}/ball")]
     public async Task<ActionResult<LiveScoreDto>> RecordBall(Guid matchId, BallUpdateDto ball)
@@ -46,12 +54,12 @@ public class ScoringController : ControllerBase
         return Ok(new { message = "Scorecard locked." });
     }
 
-    /// <summary>PUT /api/v1/scoring/{scorecardId}/unlock — Replaces msgType 278 (SCORECARD_UNLOCK_VIA_MAIL)</summary>
+    /// <summary>PUT /api/v1/scoring/{scorecardId}/unlock — Replaces msgType 278 (SCORECARD_UNLOCK_VIA_MAIL) with real verification</summary>
     [HttpPut("{scorecardId:guid}/unlock")]
-    public async Task<IActionResult> UnlockScorecard(Guid scorecardId, [FromBody] string verificationCode)
+    public async Task<IActionResult> UnlockScorecard(Guid scorecardId, [FromBody] UnlockScorecardRequest request)
     {
-        await _scoringService.UnlockScorecardAsync(scorecardId, verificationCode);
-        return Ok(new { message = "Scorecard unlocked." });
+        var result = await _scoringService.UnlockScorecardAsync(scorecardId, request);
+        return Ok(result);
     }
 }
 

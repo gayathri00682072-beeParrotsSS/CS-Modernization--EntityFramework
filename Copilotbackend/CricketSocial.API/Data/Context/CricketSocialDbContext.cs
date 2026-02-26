@@ -22,6 +22,7 @@ public class CricketSocialDbContext : IdentityDbContext<ApplicationUser, Identit
     public DbSet<BallByBall> BallByBallEntries => Set<BallByBall>();
     public DbSet<Feed> Feeds => Set<Feed>();
     public DbSet<FeedComment> FeedComments => Set<FeedComment>();
+    public DbSet<FeedLike> FeedLikes => Set<FeedLike>();
     public DbSet<BuddyRelation> BuddyRelations => Set<BuddyRelation>();
     public DbSet<BoardFan> BoardFans => Set<BoardFan>();
     public DbSet<BoardDirector> BoardDirectors => Set<BoardDirector>();
@@ -34,6 +35,7 @@ public class CricketSocialDbContext : IdentityDbContext<ApplicationUser, Identit
     public DbSet<BoardEvent> BoardEvents => Set<BoardEvent>();
     public DbSet<BoardFeed> BoardFeeds => Set<BoardFeed>();
     public DbSet<BoardFeedComment> BoardFeedComments => Set<BoardFeedComment>();
+    public DbSet<BoardFeedLike> BoardFeedLikes => Set<BoardFeedLike>();
     public DbSet<BoardFollowing> BoardFollowings => Set<BoardFollowing>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<WaiverReport> WaiverReports => Set<WaiverReport>();
@@ -111,12 +113,21 @@ public class CricketSocialDbContext : IdentityDbContext<ApplicationUser, Identit
         builder.Entity<Feed>(e =>
         {
             e.HasOne(f => f.User).WithMany(u => u.Feeds).HasForeignKey(f => f.UserId);
+            e.HasMany(f => f.Likes).WithOne(l => l.Feed).HasForeignKey(l => l.FeedId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(f => f.CreatedAt);
         });
 
         builder.Entity<FeedComment>(e =>
         {
-            e.HasOne(c => c.Feed).WithMany(f => f.Comments).HasForeignKey(c => c.FeedId);
+            e.HasOne(c => c.Feed).WithMany(f => f.Comments).HasForeignKey(c => c.FeedId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(c => c.User).WithMany().HasForeignKey(c => c.UserId);
+        });
+
+        builder.Entity<FeedLike>(e =>
+        {
+            e.HasOne(l => l.Feed).WithMany(f => f.Likes).HasForeignKey(l => l.FeedId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(l => l.User).WithMany().HasForeignKey(l => l.UserId);
+            e.HasIndex(l => new { l.FeedId, l.UserId }).IsUnique();
         });
 
         builder.Entity<BuddyRelation>(e =>
@@ -163,13 +174,21 @@ public class CricketSocialDbContext : IdentityDbContext<ApplicationUser, Identit
         {
             e.HasOne(bf => bf.Board).WithMany(b => b.BoardFeeds).HasForeignKey(bf => bf.BoardId);
             e.HasOne(bf => bf.User).WithMany().HasForeignKey(bf => bf.UserId);
+            e.HasMany(bf => bf.Likes).WithOne(l => l.BoardFeed).HasForeignKey(l => l.BoardFeedId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(bf => bf.CreatedAt);
         });
 
         builder.Entity<BoardFeedComment>(e =>
         {
-            e.HasOne(c => c.BoardFeed).WithMany().HasForeignKey(c => c.BoardFeedId);
+            e.HasOne(c => c.BoardFeed).WithMany(bf => bf.Comments).HasForeignKey(c => c.BoardFeedId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(c => c.User).WithMany().HasForeignKey(c => c.UserId);
+        });
+
+        builder.Entity<BoardFeedLike>(e =>
+        {
+            e.HasOne(l => l.BoardFeed).WithMany(bf => bf.Likes).HasForeignKey(l => l.BoardFeedId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(l => l.User).WithMany().HasForeignKey(l => l.UserId);
+            e.HasIndex(l => new { l.BoardFeedId, l.UserId }).IsUnique();
         });
 
         // Board Following (Fan-Of)
