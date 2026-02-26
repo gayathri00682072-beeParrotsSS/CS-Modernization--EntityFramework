@@ -92,8 +92,8 @@ export const scoringService = {
   getScorecardSummary: (matchId: string) => api.get<ScoreboardSummary>(`/scoring/${matchId}/summary`),
   createScorecard: (matchId: string, tossWonBy: string, tossDecision: string) =>
     api.post<Scorecard>(`/scoring/${matchId}`, { tossWonBy, tossDecision }),
-  initializeInnings: (scorecardId: string, inningsNumber: number, battingTeamId: string, bowlingTeamId: string, battingOrder: string[]) =>
-    api.post<Scorecard>(`/scoring/innings/initialize`, { scorecardId, inningsNumber, battingTeamId, bowlingTeamId, battingOrder }),
+  createInnings: (scorecardId: string, inningsNumber: number, battingTeamId: string, bowlingTeamId: string) =>
+    api.post<Scorecard>(`/scoring/${scorecardId}/innings`, { inningsNumber, battingTeamId, bowlingTeamId }),
 
   // E2: Batting Order & Management
   getBattingOrder: (inningsId: string) => api.get<BattingOrder[]>(`/scoring/innings/${inningsId}/batting-order`),
@@ -113,8 +113,8 @@ export const scoringService = {
 
   // E4: Lock/Unlock with Verification
   lockScorecard: (scorecardId: string) => api.put(`/scoring/${scorecardId}/lock`),
-  unlockScorecard: (scorecardId: string, code: string) =>
-    api.put(`/scoring/${scorecardId}/unlock`, JSON.stringify(code)),
+  unlockScorecard: (scorecardId: string, verificationCode: string) =>
+    api.put(`/scoring/${scorecardId}/unlock`, { verificationCode }),
 };
 
 // ── Feeds (EPIC F) ──
@@ -124,10 +124,9 @@ export const feedService = {
   getFeed: (page = 1, pageSize = 20) => api.get<PagedResponse<Feed>>('/feeds', { params: { page, pageSize } }),
   getGlobalFeed: (page = 1, pageSize = 20) => api.get<PagedResponse<Feed>>('/feeds/global', { params: { page, pageSize } }),
 
-  // F1: Idempotent Likes
-  like: (id: string) => api.post<FeedLike>(`/feeds/${id}/like`),
-  unlike: (id: string) => api.delete(`/feeds/${id}/like`),
-  getLikes: (id: string) => api.get<string[]>(`/feeds/${id}/likes`),
+  // F1: Idempotent Likes (replaces toggle-based pattern)
+  like: (id: string) => api.post<{ isLiked: boolean; likesCount: number }>(`/feeds/${id}/like`),
+  unlike: (id: string) => api.post<{ isLiked: boolean; likesCount: number }>(`/feeds/${id}/unlike`),
 
   // F1: Comments
   addComment: (id: string, content: string) => api.post<FeedComment>(`/feeds/${id}/comments`, { content }),
@@ -168,7 +167,12 @@ export const boardDetailService = {
     api.get<PagedResponse<BoardFeedItem>>(`/boards/${boardId}/feeds`, { params: { page, pageSize } }),
   createFeed: (boardId: string, data: { content?: string; mediaUrl?: string; mediaType?: string }) =>
     api.post<BoardFeedItem>(`/boards/${boardId}/feeds`, data),
-  likeFeed: (boardId: string, feedId: string) => api.post(`/boards/${boardId}/feeds/${feedId}/like`),
+  likeFeed: (boardId: string, feedId: string) => api.post<{ isLiked: boolean; likesCount: number }>(`/boards/${boardId}/feeds/${feedId}/like`),
+  unlikeFeed: (boardId: string, feedId: string) => api.post<{ isLiked: boolean; likesCount: number }>(`/boards/${boardId}/feeds/${feedId}/unlike`),
+  addFeedComment: (boardId: string, feedId: string, content: string) =>
+    api.post<BoardFeedComment>(`/boards/${boardId}/feeds/${feedId}/comments`, { content }),
+  getFeedComments: (boardId: string, feedId: string) =>
+    api.get<BoardFeedComment[]>(`/boards/${boardId}/feeds/${feedId}/comments`),
   deleteFeed: (boardId: string, feedId: string) => api.delete(`/boards/${boardId}/feeds/${feedId}`),
   // Score
   getScore: (boardId: string, year?: number) => api.get<BoardScore>(`/boards/${boardId}/score`, { params: { year } }),
