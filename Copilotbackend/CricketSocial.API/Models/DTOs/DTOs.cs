@@ -121,3 +121,20 @@ public record WaiverReportDto(Guid Id, Guid TournamentId, string TournamentName,
 
 // ── Schedule Upload ──
 public record ScheduleBulkUploadResult(int SuccessCount, int FailCount, List<string> Errors);
+// ── Like/Unlike Actions (Idempotent) ──
+public record LikeActionResponse(bool IsLiked, int LikesCount);
+public record UnlikeActionResponse(bool IsLiked, int LikesCount);
+
+// ── Scoring - Innings Management ──
+public record CreateInningsRequest(int InningsNumber, Guid BattingTeamId, Guid BowlingTeamId);
+public record UpdateInningsRequest(int? TotalRuns, int? TotalWickets, double? TotalOvers, int? Extras);
+public record BattingOrderDto(int Position, Guid BatsmanId, string BatsmanName, bool IsOut, string? DismissalType);
+public record CreateBattingOrderRequest(int Position, Guid BatsmanId);
+
+// ── Unlock Scorecard with Verification ──
+public record UnlockScorecardRequest(string VerificationCode);
+public record ScorecardUnlockResponse(bool IsUnlocked, string Message);
+
+// ── Board Pitch Feed Comments ──
+public record CreateBoardFeedCommentRequest(string Content);
+public record BoardFeedCommentDto(Guid Id, Guid UserId, string UserName, string? UserProfileImage, string Content, DateTime CreatedAt);

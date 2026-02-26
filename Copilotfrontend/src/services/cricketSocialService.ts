@@ -7,6 +7,8 @@ import type {
   BoardFan, BoardEvent, BoardFeedItem, BoardFollowing,
   BoardScore, RosterDetail, Umpire, Ground,
   LeagueApplication, Invoice, WaiverReport,
+  BattingOrder, OverCompletion, BallByBallDetail, ScoreboardSummary,
+  FeedLike, MediaUpload, BoardFeedComment,
 } from '../types';
 
 // ── Auth ──
@@ -64,36 +66,82 @@ export const rosterService = {
 
 // ── Tournaments ──
 export const tournamentService = {
-  create: (data: { name: string; boardId: string; format?: string; oversPerInning?: number; startDate?: string; endDate?: string }) =>
+  create: (data: { name: string; boardId: string; format?: string; oversPerInning?: number; maxPlayersPerTeam?: number; startDate?: Date; endDate?: Date }) =>
     api.post<Tournament>('/tournaments', data),
   getById: (id: string) => api.get<Tournament>(`/tournaments/${id}`),
   getByBoard: (boardId: string, page = 1, pageSize = 20) =>
     api.get<PagedResponse<Tournament>>(`/tournaments/board/${boardId}`, { params: { page, pageSize } }),
   getUpcoming: (page = 1, pageSize = 20) => api.get<PagedResponse<Tournament>>('/tournaments/upcoming', { params: { page, pageSize } }),
-  createMatch: (data: { tournamentId: string; homeTeamId: string; awayTeamId: string; groundId?: string; scheduledAt: string }) =>
+  update: (id: string, data: { name?: string; format?: string; oversPerInning?: number; maxPlayersPerTeam?: number; startDate?: Date; endDate?: Date }) =>
+    api.put<Tournament>(`/tournaments/${id}`, data),
+  cancel: (id: string) => api.delete(`/tournaments/${id}`),
+  createMatch: (data: { tournamentId: string; homeTeamId: string; awayTeamId: string; groundId?: string; umpireId?: string; scorerId?: string; scheduledAt: string }) =>
     api.post<Match>('/tournaments/matches', data),
+  updateMatch: (id: string, data: { groundId?: string; umpireId?: string; scorerId?: string; scheduledAt?: string }) =>
+    api.put<Match>(`/tournaments/matches/${id}`, data),
   getMatches: (tournamentId: string) => api.get<Match[]>(`/tournaments/${tournamentId}/matches`),
   cancelMatch: (matchId: string) => api.delete(`/tournaments/matches/${matchId}`),
+  bulkCancelMatches: (tournamentId: string, startDate: string, endDate: string) =>
+    api.post(`/tournaments/${tournamentId}/bulk-cancel`, { startDate, endDate }),
 };
 
-// ── Scoring ──
+// ── Scoring (EPIC E) ──
 export const scoringService = {
+  // E1: Scorecard & Innings
   getScorecard: (matchId: string) => api.get<Scorecard>(`/scoring/${matchId}`),
+  getScorecardSummary: (matchId: string) => api.get<ScoreboardSummary>(`/scoring/${matchId}/summary`),
   createScorecard: (matchId: string, tossWonBy: string, tossDecision: string) =>
     api.post<Scorecard>(`/scoring/${matchId}`, { tossWonBy, tossDecision }),
+  createInnings: (scorecardId: string, inningsNumber: number, battingTeamId: string, bowlingTeamId: string) =>
+    api.post<Scorecard>(`/scoring/${scorecardId}/innings`, { inningsNumber, battingTeamId, bowlingTeamId }),
+
+  // E2: Batting Order & Management
+  getBattingOrder: (inningsId: string) => api.get<BattingOrder[]>(`/scoring/innings/${inningsId}/batting-order`),
+  updateBattingEntry: (inningsId: string, data: any) =>
+    api.put(`/scoring/innings/${inningsId}/batting-entry`, data),
+  updateBowlingEntry: (inningsId: string, data: any) =>
+    api.put(`/scoring/innings/${inningsId}/bowling-entry`, data),
+  updateStriker: (inningsId: string, batsmanId: string) =>
+    api.put(`/scoring/innings/${inningsId}/striker`, batsmanId),
+
+  // E3: Ball-by-Ball & Live Scoring
+  recordBall: (matchId: string, ball: any) =>
+    api.post(`/scoring/${matchId}/ball`, ball),
+  completeOver: (inningsId: string, overNumber: number) =>
+    api.post<OverCompletion>(`/scoring/innings/${inningsId}/over-complete`, overNumber),
+  getBallByBall: (inningsId: string) => api.get<BallByBallDetail[]>(`/scoring/innings/${inningsId}/ball-by-ball`),
+
+  // E4: Lock/Unlock with Verification
   lockScorecard: (scorecardId: string) => api.put(`/scoring/${scorecardId}/lock`),
-  unlockScorecard: (scorecardId: string, code: string) =>
-    api.put(`/scoring/${scorecardId}/unlock`, JSON.stringify(code)),
+  unlockScorecard: (scorecardId: string, verificationCode: string) =>
+    api.put(`/scoring/${scorecardId}/unlock`, { verificationCode }),
 };
 
-// ── Feeds ──
+// ── Feeds (EPIC F) ──
 export const feedService = {
+  // F1: Global & Personal Feed
   create: (data: { content?: string; mediaUrl?: string; mediaType?: string }) => api.post<Feed>('/feeds', data),
   getFeed: (page = 1, pageSize = 20) => api.get<PagedResponse<Feed>>('/feeds', { params: { page, pageSize } }),
-  like: (id: string) => api.post(`/feeds/${id}/like`),
+  getGlobalFeed: (page = 1, pageSize = 20) => api.get<PagedResponse<Feed>>('/feeds/global', { params: { page, pageSize } }),
+
+  // F1: Idempotent Likes (replaces toggle-based pattern)
+  like: (id: string) => api.post<{ isLiked: boolean; likesCount: number }>(`/feeds/${id}/like`),
+  unlike: (id: string) => api.post<{ isLiked: boolean; likesCount: number }>(`/feeds/${id}/unlike`),
+
+  // F1: Comments
   addComment: (id: string, content: string) => api.post<FeedComment>(`/feeds/${id}/comments`, { content }),
   getComments: (id: string) => api.get<FeedComment[]>(`/feeds/${id}/comments`),
+  deleteComment: (feedId: string, commentId: string) => api.delete(`/feeds/${feedId}/comments/${commentId}`),
+
+  // F1: Delete Own Post
   delete: (id: string) => api.delete(`/feeds/${id}`),
+
+  // F3: Media Upload
+  uploadMedia: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post<MediaUpload>('/feeds/media/upload', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+  },
 };
 
 // ── Board Detail (Team Board Side Menus) ──
@@ -119,7 +167,12 @@ export const boardDetailService = {
     api.get<PagedResponse<BoardFeedItem>>(`/boards/${boardId}/feeds`, { params: { page, pageSize } }),
   createFeed: (boardId: string, data: { content?: string; mediaUrl?: string; mediaType?: string }) =>
     api.post<BoardFeedItem>(`/boards/${boardId}/feeds`, data),
-  likeFeed: (boardId: string, feedId: string) => api.post(`/boards/${boardId}/feeds/${feedId}/like`),
+  likeFeed: (boardId: string, feedId: string) => api.post<{ isLiked: boolean; likesCount: number }>(`/boards/${boardId}/feeds/${feedId}/like`),
+  unlikeFeed: (boardId: string, feedId: string) => api.post<{ isLiked: boolean; likesCount: number }>(`/boards/${boardId}/feeds/${feedId}/unlike`),
+  addFeedComment: (boardId: string, feedId: string, content: string) =>
+    api.post<BoardFeedComment>(`/boards/${boardId}/feeds/${feedId}/comments`, { content }),
+  getFeedComments: (boardId: string, feedId: string) =>
+    api.get<BoardFeedComment[]>(`/boards/${boardId}/feeds/${feedId}/comments`),
   deleteFeed: (boardId: string, feedId: string) => api.delete(`/boards/${boardId}/feeds/${feedId}`),
   // Score
   getScore: (boardId: string, year?: number) => api.get<BoardScore>(`/boards/${boardId}/score`, { params: { year } }),
@@ -156,9 +209,7 @@ export const leagueService = {
   getGrounds: () => api.get<Ground[]>('/league/grounds'),
   deleteGround: (groundId: string) => api.delete(`/league/grounds/${groundId}`),
   // Tournament Management
-  updateTournament: (tournamentId: string, data: any) => api.put<Tournament>(`/league/tournaments/${tournamentId}`, data),
-  cancelTournament: (tournamentId: string) => api.post(`/league/tournaments/${tournamentId}/cancel`),
-  // Schedule
+  cancelTournament: (tournamentId: string) => api.delete(`/tournaments/${tournamentId}`),
   getSchedule: (boardId: string, from: string, to: string) =>
     api.get<Match[]>(`/league/boards/${boardId}/schedule`, { params: { from, to } }),
   assignUmpire: (matchId: string, umpireId: string) => api.put(`/league/matches/${matchId}/umpire/${umpireId}`),
