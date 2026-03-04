@@ -14,23 +14,41 @@ export default function RegisterPage() {
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<TabType>('email');
   const [step, setStep] = useState<Step>('details');
+  const [countryCode, setCountryCode] = useState('+1');
   const [otpValue, setOtpValue] = useState('');
+  const [pendingPhoneNumber, setPendingPhoneNumber] = useState('');
   const { register, handleSubmit, getValues, formState: { isSubmitting } } = useForm<RegisterRequest>();
 
-  const handleSendOtp = async () => {
+  const handleContinue = async () => {
     setError('');
-    // B5 Fix: Trigger OTP flow — in dev mode OTP "123456" works
-    setStep('otp');
+    if (activeTab === 'email') {
+      setStep('password');
+      return;
+    }
+
+    try {
+      const raw = (getValues('phoneNumber') || '').replace(/\D/g, '');
+      if (!raw) {
+        setError('Please enter a mobile number.');
+        return;
+      }
+
+      const phoneNumber = `${countryCode}${raw}`;
+      await authService.sendPhoneOtp(phoneNumber);
+      setPendingPhoneNumber(phoneNumber);
+      setStep('otp');
+    } catch {
+      setError('Failed to send OTP. Check SMS provider settings and try again.');
+    }
   };
 
-  const handleVerifyOtp = async () => {
+  const handleVerifyPhoneOtp = async () => {
     setError('');
     try {
-      const email = getValues('email');
-      await authService.verifyOtp(email, otpValue);
+      await authService.verifyPhoneOtp(pendingPhoneNumber, otpValue);
       setStep('password');
     } catch {
-      setError('Invalid OTP. In dev mode, use "123456".');
+      setError('Invalid OTP.');
     }
   };
 
@@ -66,7 +84,7 @@ export default function RegisterPage() {
             <h1 className="text-2xl font-bold text-white">Create Account</h1>
             <p className="text-green-200 text-sm mt-1">
               {step === 'details' && 'Fill in your details to get started'}
-              {step === 'otp' && 'Verify your identity'}
+              {step === 'otp' && 'Verify your mobile number'}
               {step === 'password' && 'Set your password'}
             </p>
           </div>
@@ -132,7 +150,7 @@ export default function RegisterPage() {
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1.5">Mobile Number</label>
                       <div className="flex gap-2">
-                        <select className="input-field w-24 text-sm">
+                        <select className="input-field w-24 text-sm" value={countryCode} onChange={(e) => setCountryCode(e.target.value)}>
                           <option>+1</option>
                           <option>+91</option>
                           <option>+44</option>
@@ -150,10 +168,10 @@ export default function RegisterPage() {
 
                   <button
                     type="button"
-                    onClick={handleSendOtp}
+                    onClick={handleContinue}
                     className="w-full btn-primary py-3 text-lg"
                   >
-                    SEND OTP
+                    {activeTab === 'mobile' ? 'SEND OTP' : 'CONTINUE'}
                   </button>
                 </form>
               </>
@@ -167,7 +185,7 @@ export default function RegisterPage() {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                     </svg>
                   </div>
-                  <p className="text-gray-600 text-sm">We sent a verification code to your {activeTab}</p>
+                  <p className="text-gray-600 text-sm">Enter the OTP sent to {pendingPhoneNumber}</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5 text-center">Enter Verification Code</label>
@@ -181,15 +199,9 @@ export default function RegisterPage() {
                     autoFocus
                   />
                 </div>
-                <button onClick={handleVerifyOtp} className="w-full btn-primary py-3 text-lg">
+                <button onClick={handleVerifyPhoneOtp} className="w-full btn-primary py-3 text-lg">
                   Verify & Continue
                 </button>
-                <div className="text-center text-sm text-gray-500">
-                  <p>Didn't receive the code?</p>
-                  <button className="text-brand-green font-medium hover:underline mt-1">Resend OTP</button>
-                  <span className="text-gray-400 mx-2">·</span>
-                  <span className="text-gray-400">Expires in 2:00</span>
-                </div>
               </div>
             )}
 
@@ -201,7 +213,7 @@ export default function RegisterPage() {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                     </svg>
                   </div>
-                  <p className="text-brand-green font-semibold">Verified! Now create your password</p>
+                  <p className="text-brand-green font-semibold">Now create your password</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">Create Password</label>

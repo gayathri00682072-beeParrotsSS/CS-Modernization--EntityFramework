@@ -19,6 +19,9 @@ export const authService = {
   resetPassword: (email: string, code: string, newPassword: string) =>
     api.post('/auth/reset-password', { email, code, newPassword }),
   verifyOtp: (email: string, otp: string) => api.post('/auth/verify-otp', { email, otp }),
+  sendPhoneOtp: (phoneNumber: string) => api.post('/auth/send-phone-otp', { phoneNumber }),
+  verifyPhoneOtp: (phoneNumber: string, otp: string) =>
+    api.post('/auth/verify-phone-otp', { phoneNumber, otp }),
 };
 
 // ── Users ──
