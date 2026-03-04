@@ -71,7 +71,26 @@ public class BoardDetailController : ControllerBase
 
     [HttpPost("feeds/{feedId:guid}/like")]
     public async Task<IActionResult> LikeFeed(Guid boardId, Guid feedId)
-    { await _svc.LikeBoardFeedAsync(feedId, UserId); return Ok(); }
+    { 
+        var result = await _svc.LikeBoardFeedAsync(feedId, UserId); 
+        return Ok(result); 
+    }
+
+    [HttpPost("feeds/{feedId:guid}/unlike")]
+    public async Task<IActionResult> UnlikeFeed(Guid boardId, Guid feedId)
+    { 
+        var result = await _svc.UnlikeBoardFeedAsync(feedId, UserId); 
+        return Ok(result); 
+    }
+
+    [HttpGet("feeds/{feedId:guid}/comments")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetFeedComments(Guid boardId, Guid feedId) =>
+        Ok(await _svc.GetBoardFeedCommentsAsync(feedId));
+
+    [HttpPost("feeds/{feedId:guid}/comments")]
+    public async Task<IActionResult> AddFeedComment(Guid boardId, Guid feedId, CreateBoardFeedCommentRequest req) =>
+        Ok(await _svc.AddBoardFeedCommentAsync(feedId, UserId, req));
 
     [HttpDelete("feeds/{feedId:guid}")]
     public async Task<IActionResult> DeleteFeed(Guid boardId, Guid feedId)

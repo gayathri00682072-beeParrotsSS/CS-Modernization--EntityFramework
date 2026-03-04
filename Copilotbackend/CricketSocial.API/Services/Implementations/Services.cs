@@ -8,6 +8,8 @@ using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Twilio;
+using Twilio.Rest.Verify.V2.Service;
 
 namespace CricketSocial.API.Services.Implementations;
 
@@ -94,6 +96,62 @@ public class AuthService : IAuthService
         user.IsVerified = true;
         await _userManager.UpdateAsync(user);
         return true;
+    }
+
+    public async Task SendPhoneOtpAsync(SendPhoneOtpRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.PhoneNumber))
+            throw new InvalidOperationException("Phone number is required.");
+
+        var isEnabled = _config.GetValue<bool>("TwilioVerify:Enabled");
+        if (!isEnabled)
+        {
+            _logger.LogWarning("Twilio Verify is disabled. Dev OTP for {PhoneNumber}: 123456", request.PhoneNumber);
+            return;
+        }
+
+        var accountSid = _config["TwilioVerify:AccountSid"];
+        var authToken = _config["TwilioVerify:AuthToken"];
+        var verifyServiceSid = _config["TwilioVerify:VerifyServiceSid"];
+
+        if (string.IsNullOrWhiteSpace(accountSid) || string.IsNullOrWhiteSpace(authToken) || string.IsNullOrWhiteSpace(verifyServiceSid))
+            throw new InvalidOperationException("Twilio Verify is not configured. Set AccountSid, AuthToken, and VerifyServiceSid.");
+
+        TwilioClient.Init(accountSid, authToken);
+
+        var verification = await VerificationResource.CreateAsync(
+            to: request.PhoneNumber,
+            channel: "sms",
+            pathServiceSid: verifyServiceSid);
+
+        if (!string.Equals(verification.Status, "pending", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Failed to send OTP to phone number.");
+    }
+
+    public async Task<bool> VerifyPhoneOtpAsync(VerifyPhoneOtpRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.PhoneNumber) || string.IsNullOrWhiteSpace(request.Otp))
+            return false;
+
+        var isEnabled = _config.GetValue<bool>("TwilioVerify:Enabled");
+        if (!isEnabled)
+            return request.Otp == "123456";
+
+        var accountSid = _config["TwilioVerify:AccountSid"];
+        var authToken = _config["TwilioVerify:AuthToken"];
+        var verifyServiceSid = _config["TwilioVerify:VerifyServiceSid"];
+
+        if (string.IsNullOrWhiteSpace(accountSid) || string.IsNullOrWhiteSpace(authToken) || string.IsNullOrWhiteSpace(verifyServiceSid))
+            throw new InvalidOperationException("Twilio Verify is not configured. Set AccountSid, AuthToken, and VerifyServiceSid.");
+
+        TwilioClient.Init(accountSid, authToken);
+
+        var check = await VerificationCheckResource.CreateAsync(
+            to: request.PhoneNumber,
+            code: request.Otp,
+            pathServiceSid: verifyServiceSid);
+
+        return string.Equals(check.Status, "approved", StringComparison.OrdinalIgnoreCase);
     }
 
     private AuthResponse GenerateAuthResponse(ApplicationUser user)

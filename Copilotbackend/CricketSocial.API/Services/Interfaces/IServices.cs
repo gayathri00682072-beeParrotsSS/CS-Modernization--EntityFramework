@@ -9,6 +9,8 @@ public interface IAuthService
     Task ForgotPasswordAsync(ForgotPasswordRequest request);
     Task ResetPasswordAsync(ResetPasswordRequest request);
     Task<bool> VerifyOtpAsync(VerifyOtpRequest request);
+    Task SendPhoneOtpAsync(SendPhoneOtpRequest request);
+    Task<bool> VerifyPhoneOtpAsync(VerifyPhoneOtpRequest request);
 }
 
 public interface IUserService

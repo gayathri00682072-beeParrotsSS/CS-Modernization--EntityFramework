@@ -102,9 +102,16 @@ export interface Match {
   id: string;
   tournamentId: string;
   tournamentName: string;
+  homeTeamId?: string;
   homeTeamName: string;
+  awayTeamId?: string;
   awayTeamName: string;
+  groundId?: string;
   groundName?: string;
+  umpireId?: string;
+  umpireName?: string;
+  scorerId?: string;
+  scorerName?: string;
   scheduledAt: string;
   status: string;
   result?: string;
@@ -362,4 +369,88 @@ export interface WaiverReport {
   playerName: string;
   waiverSigned: boolean;
   signedAt?: string;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ── EPIC E: SCORING & LIVE SCORING ──
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export interface BattingOrder {
+  inningsId: string;
+  position: number;
+  batsmanId: string;
+  batsmanName: string;
+  status: 'YetToBat' | 'Batting' | 'Out' | 'DNB';
+}
+
+export interface OverCompletion {
+  inningsId: string;
+  overNumber: number;
+  totalRuns: number;
+  wickets: number;
+  balls: BallUpdate[];
+}
+
+export interface BallByBallDetail {
+  id: string;
+  overNumber: number;
+  ballNumber: number;
+  batsmanName: string;
+  bowlerName: string;
+  runs: number;
+  extraType?: string;
+  extraRuns: number;
+  isWicket: boolean;
+  wicketType?: string;
+  commentary?: string;
+  timestamp: string;
+}
+
+export interface ScoreboardSummary {
+  matchId: string;
+  homeTeamName: string;
+  awayTeamName: string;
+  homeScore: number;
+  homeWickets: number;
+  homeOvers: number;
+  awayScore: number;
+  awayWickets: number;
+  awayOvers: number;
+  status: string;
+  result?: string;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ── EPIC F: SOCIAL ──
+// ═════════════════════════════════════════════════════════════════════════════
+
+export interface FeedLike {
+  feedId: string;
+  userId: string;
+  isLiked: boolean;
+}
+
+export interface MediaUpload {
+  fileName: string;
+  fileUrl: string;
+  mediaType: string;
+  fileSizeBytes: number;
+  uploadedAt: string;
+}
+
+export interface FeedStatistics {
+  feedId: string;
+  likesCount: number;
+  commentsCount: number;
+  sharesCount: number;
+  likedByUserIds: string[];
+}
+
+export interface BoardFeedComment {
+  id: string;
+  userId: string;
+  userName: string;
+  userProfileImage?: string;
+  content: string;
+  createdAt: string;
 }

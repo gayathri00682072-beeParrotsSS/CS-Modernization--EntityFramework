@@ -485,6 +485,29 @@ public class ScoringService : IScoringService
         return new ScorecardDto(sc.Id, sc.MatchId, sc.TossWonBy, sc.TossDecision, false, sc.Status, new List<InningsDto>());
     }
 
+    public async Task<ScorecardDto> CreateInningsAsync(Guid scorecardId, CreateInningsRequest request)
+    {
+        var scorecard = await _db.Scorecards.Include(s => s.Innings).FirstOrDefaultAsync(s => s.Id == scorecardId)
+            ?? throw new KeyNotFoundException("Scorecard not found.");
+
+        var innings = new InningsScore
+        {
+            ScorecardId = scorecardId,
+            InningsNumber = request.InningsNumber,
+            BattingTeamId = request.BattingTeamId,
+            BowlingTeamId = request.BowlingTeamId,
+            TotalRuns = 0,
+            TotalWickets = 0,
+            TotalOvers = 0,
+            Extras = 0
+        };
+
+        _db.InningsScores.Add(innings);
+        await _db.SaveChangesAsync();
+
+        return await GetScorecardAsync(scorecard.MatchId);
+    }
+
     public async Task<LiveScoreDto> RecordBallAsync(BallUpdateDto ball)
     {
         // B1 Fix: Resolve correct InningsId from the match's active scorecard
@@ -536,16 +559,18 @@ public class ScoringService : IScoringService
         await _db.SaveChangesAsync();
     }
 
-    public async Task UnlockScorecardAsync(Guid scorecardId, string verificationCode)
+    public async Task<ScorecardUnlockResponse> UnlockScorecardAsync(Guid scorecardId, UnlockScorecardRequest request)
     {
         var sc = await _db.Scorecards.Include(s => s.Match).ThenInclude(m => m.Tournament).ThenInclude(t => t.Board)
             .FirstOrDefaultAsync(s => s.Id == scorecardId) ?? throw new KeyNotFoundException();
         // B3 Fix: Verify unlock code — in dev accept "UNLOCK" as valid code
-        if (verificationCode != "UNLOCK" && verificationCode != sc.Match.Tournament.Board.OwnerId.ToString()[..6].ToUpper())
+        var isValid = request.VerificationCode == "UNLOCK" || request.VerificationCode == sc.Match.Tournament.Board.OwnerId.ToString()[..6].ToUpper();
+        if (!isValid)
             throw new UnauthorizedAccessException("Invalid verification code.");
         sc.IsLocked = false;
         sc.Status = "InProgress";
         await _db.SaveChangesAsync();
+        return new ScorecardUnlockResponse(true, "Scorecard unlocked successfully.");
     }
 }
 
@@ -580,11 +605,43 @@ public class FeedService : IFeedService
             total, page, pageSize, (int)Math.Ceiling(total / (double)pageSize));
     }
 
-    public async Task LikeAsync(Guid feedId, Guid userId)
+    public async Task<LikeActionResponse> LikeAsync(Guid feedId, Guid userId)
     {
-        var feed = await _db.Feeds.FindAsync(feedId) ?? throw new KeyNotFoundException();
+        var feed = await _db.Feeds.Include(f => f.Likes).FirstOrDefaultAsync(f => f.Id == feedId) 
+            ?? throw new KeyNotFoundException("Feed not found.");
+
+        // Check if user already liked this post
+        var existingLike = await _db.FeedLikes.FirstOrDefaultAsync(l => l.FeedId == feedId && l.UserId == userId);
+        
+        if (existingLike != null)
+        {
+            // Already liked, return current state (idempotent)
+            return new LikeActionResponse(true, feed.LikesCount);
+        }
+
+        // Add new like
+        var like = new FeedLike { FeedId = feedId, UserId = userId };
+        _db.FeedLikes.Add(like);
         feed.LikesCount++;
         await _db.SaveChangesAsync();
+        return new LikeActionResponse(true, feed.LikesCount);
+    }
+
+    public async Task<UnlikeActionResponse> UnlikeAsync(Guid feedId, Guid userId)
+    {
+        var feed = await _db.Feeds.Include(f => f.Likes).FirstOrDefaultAsync(f => f.Id == feedId) 
+            ?? throw new KeyNotFoundException("Feed not found.");
+
+        var existingLike = await _db.FeedLikes.FirstOrDefaultAsync(l => l.FeedId == feedId && l.UserId == userId);
+        
+        if (existingLike != null)
+        {
+            _db.FeedLikes.Remove(existingLike);
+            feed.LikesCount = Math.Max(0, feed.LikesCount - 1);
+            await _db.SaveChangesAsync();
+        }
+        
+        return new UnlikeActionResponse(false, feed.LikesCount);
     }
 
     public async Task<CommentDto> AddCommentAsync(Guid feedId, Guid userId, CreateCommentRequest req)
@@ -741,12 +798,63 @@ public class BoardDetailService : IBoardDetailService
             feed.Content, feed.MediaUrl, 0, 0, feed.CreatedAt);
     }
 
-    public async Task LikeBoardFeedAsync(Guid feedId, Guid userId)
+    public async Task<LikeActionResponse> LikeBoardFeedAsync(Guid feedId, Guid userId)
     {
-        var feed = await _db.BoardFeeds.FindAsync(feedId) ?? throw new KeyNotFoundException();
+        var feed = await _db.BoardFeeds.Include(f => f.Likes).FirstOrDefaultAsync(f => f.Id == feedId) 
+            ?? throw new KeyNotFoundException("Feed not found.");
+
+        var existingLike = await _db.BoardFeedLikes.FirstOrDefaultAsync(l => l.BoardFeedId == feedId && l.UserId == userId);
+        
+        if (existingLike != null)
+        {
+            return new LikeActionResponse(true, feed.LikesCount);
+        }
+
+        var like = new BoardFeedLike { BoardFeedId = feedId, UserId = userId };
+        _db.BoardFeedLikes.Add(like);
         feed.LikesCount++;
         await _db.SaveChangesAsync();
+        return new LikeActionResponse(true, feed.LikesCount);
     }
+
+    public async Task<UnlikeActionResponse> UnlikeBoardFeedAsync(Guid feedId, Guid userId)
+    {
+        var feed = await _db.BoardFeeds.Include(f => f.Likes).FirstOrDefaultAsync(f => f.Id == feedId) 
+            ?? throw new KeyNotFoundException("Feed not found.");
+
+        var existingLike = await _db.BoardFeedLikes.FirstOrDefaultAsync(l => l.BoardFeedId == feedId && l.UserId == userId);
+        
+        if (existingLike != null)
+        {
+            _db.BoardFeedLikes.Remove(existingLike);
+            feed.LikesCount = Math.Max(0, feed.LikesCount - 1);
+            await _db.SaveChangesAsync();
+        }
+        
+        return new UnlikeActionResponse(false, feed.LikesCount);
+    }
+
+    public async Task<BoardFeedCommentDto> AddBoardFeedCommentAsync(Guid boardFeedId, Guid userId, CreateBoardFeedCommentRequest req)
+    {
+        var comment = new BoardFeedComment { BoardFeedId = boardFeedId, UserId = userId, Content = req.Content };
+        _db.BoardFeedComments.Add(comment);
+        var feed = await _db.BoardFeeds.FindAsync(boardFeedId);
+        if (feed != null) feed.CommentsCount++;
+        await _db.SaveChangesAsync();
+        var user = await _db.Users.FindAsync(userId);
+        return new BoardFeedCommentDto(comment.Id, userId, $"{user!.FirstName} {user.LastName}", user.ProfileImageUrl, 
+            comment.Content, comment.CreatedAt);
+    }
+
+    public async Task<List<BoardFeedCommentDto>> GetBoardFeedCommentsAsync(Guid boardFeedId)
+    {
+        return await _db.BoardFeedComments.Include(c => c.User).Where(c => c.BoardFeedId == boardFeedId)
+            .OrderBy(c => c.CreatedAt)
+            .Select(c => new BoardFeedCommentDto(c.Id, c.UserId, $"{c.User.FirstName} {c.User.LastName}", 
+                c.User.ProfileImageUrl, c.Content, c.CreatedAt))
+            .ToListAsync();
+    }
+
 
     public async Task DeleteBoardFeedAsync(Guid feedId, Guid userId)
     {

@@ -7,6 +7,8 @@ public record AuthResponse(string Token, string RefreshToken, DateTime ExpiresAt
 public record ForgotPasswordRequest(string Email);
 public record ResetPasswordRequest(string Email, string Code, string NewPassword);
 public record VerifyOtpRequest(string Email, string Otp);
+public record SendPhoneOtpRequest(string PhoneNumber);
+public record VerifyPhoneOtpRequest(string PhoneNumber, string Otp);
 
 // ── User ──
 public record UserDto(Guid Id, string FirstName, string LastName, string Email, string? ProfileImageUrl,

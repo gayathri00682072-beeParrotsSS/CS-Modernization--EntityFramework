@@ -50,4 +50,21 @@ public class AuthController : ControllerBase
         var result = await _authService.VerifyOtpAsync(request);
         return result ? Ok(new { verified = true }) : BadRequest(new { verified = false });
     }
+
+    /// <summary>POST /api/v1/auth/send-phone-otp — Send OTP to mobile number via SMS</summary>
+    [HttpPost("send-phone-otp")]
+    public async Task<IActionResult> SendPhoneOtp(SendPhoneOtpRequest request)
+    {
+        await _authService.SendPhoneOtpAsync(request);
+        return Ok(new { message = "OTP sent to phone number." });
+    }
+
+    /// <summary>POST /api/v1/auth/verify-phone-otp — Verify SMS OTP code</summary>
+    [HttpPost("verify-phone-otp")]
+    public async Task<IActionResult> VerifyPhoneOtp(VerifyPhoneOtpRequest request)
+    {
+        var result = await _authService.VerifyPhoneOtpAsync(request);
+        return result ? Ok(new { verified = true }) : BadRequest(new { verified = false });
+    }
+
 }

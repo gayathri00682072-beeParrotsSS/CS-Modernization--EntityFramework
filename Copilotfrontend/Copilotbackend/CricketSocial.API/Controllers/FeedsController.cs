@@ -30,12 +30,20 @@ public class FeedsController : ControllerBase
         return Ok(await _feedService.GetFeedAsync(UserId, page, pageSize));
     }
 
-    /// <summary>POST /api/v1/feeds/{id}/like — Replaces msgType 11 (HIT_FEED)</summary>
+    /// <summary>POST /api/v1/feeds/{id}/like — Replaces msgType 11 (HIT_FEED) - Idempotent</summary>
     [HttpPost("{id:guid}/like")]
-    public async Task<IActionResult> Like(Guid id)
+    public async Task<ActionResult<LikeActionResponse>> Like(Guid id)
     {
-        await _feedService.LikeAsync(id, UserId);
-        return Ok();
+        var result = await _feedService.LikeAsync(id, UserId);
+        return Ok(result);
+    }
+
+    /// <summary>POST /api/v1/feeds/{id}/unlike — Remove like (idempotent)</summary>
+    [HttpPost("{id:guid}/unlike")]
+    public async Task<ActionResult<UnlikeActionResponse>> Unlike(Guid id)
+    {
+        var result = await _feedService.UnlikeAsync(id, UserId);
+        return Ok(result);
     }
 
     /// <summary>POST /api/v1/feeds/{id}/comments — Replaces msgType 10 (COMMENT_FEED)</summary>
