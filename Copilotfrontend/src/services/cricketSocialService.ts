@@ -1,6 +1,6 @@
 import api from './api';
 import type {
-  AuthResponse, LoginRequest, RegisterRequest,
+  AuthResponse, LoginRequest, RegisterConfirmRequest, RegisterRequest, RegisterStartRequest,
   User, PlayerStats, Board, Roster, RosterMember,
   Tournament, Match, Scorecard, Feed, FeedComment,
   PagedResponse, BoardInfo, BoardDirector, BoardSponsor,
@@ -13,11 +13,23 @@ import type {
 
 // ── Auth ──
 export const authService = {
-  register: (data: RegisterRequest) => api.post<AuthResponse>('/auth/register', data),
+  register: (data: RegisterRequest) =>
+    api.post<AuthResponse>('/auth/register/confirm', {
+      firstName: data.firstName,
+      lastName: data.lastName,
+      email: data.email || undefined,
+      mobileNumber: data.phoneNumber || undefined,
+      password: data.password,
+      otp: '',
+    }),
+  startRegister: (data: RegisterStartRequest) => api.post('/auth/register', data),
+  confirmRegister: (data: RegisterConfirmRequest) => api.post<AuthResponse>('/auth/register/confirm', data),
   login: (data: LoginRequest) => api.post<AuthResponse>('/auth/login', data),
   forgotPassword: (email: string) => api.post('/auth/forgot-password', { email }),
   resetPassword: (email: string, code: string, newPassword: string) =>
     api.post('/auth/reset-password', { email, code, newPassword }),
+  sendEmailOtp: (email: string) => api.post('/auth/send-email-otp', { email }),
+  verifyEmailOtp: (email: string, otp: string) => api.post('/auth/verify-email-otp', { email, otp }),
   verifyOtp: (email: string, otp: string) => api.post('/auth/verify-otp', { email, otp }),
   sendPhoneOtp: (phoneNumber: string) => api.post('/auth/send-phone-otp', { phoneNumber }),
   verifyPhoneOtp: (phoneNumber: string, otp: string) =>

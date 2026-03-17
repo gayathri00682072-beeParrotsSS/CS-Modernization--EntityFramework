@@ -7,6 +7,22 @@ export interface RegisterRequest {
   password: string;
 }
 
+export interface RegisterStartRequest {
+  firstName: string;
+  lastName: string;
+  email?: string;
+  mobileNumber?: string;
+}
+
+export interface RegisterConfirmRequest {
+  firstName: string;
+  lastName: string;
+  email?: string;
+  mobileNumber?: string;
+  password: string;
+  otp: string;
+}
+
 export interface LoginRequest {
   email: string;
   password: string;

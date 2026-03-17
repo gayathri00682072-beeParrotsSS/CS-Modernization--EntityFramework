@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CricketSocial.API.Data.Repositories.Interfaces;
 
-public interface IUserRepository
+public interface IUserRepository 
 {
     Task<ApplicationUser?> GetByIdAsync(Guid id);
     Task<List<ApplicationUser>> SearchAsync(string query, int page, int pageSize);

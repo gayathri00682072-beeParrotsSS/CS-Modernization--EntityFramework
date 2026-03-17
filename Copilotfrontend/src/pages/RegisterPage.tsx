@@ -3,10 +3,10 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { authService } from '../services/cricketSocialService';
 import { useAuthStore } from '../store/slices/authStore';
-import type { RegisterRequest } from '../types';
+import type { RegisterConfirmRequest, RegisterRequest, RegisterStartRequest } from '../types';
 
 type TabType = 'email' | 'mobile';
-type Step = 'details' | 'otp' | 'password';
+type Step = 'details' | 'otp';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -16,50 +16,94 @@ export default function RegisterPage() {
   const [step, setStep] = useState<Step>('details');
   const [countryCode, setCountryCode] = useState('+1');
   const [otpValue, setOtpValue] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [pendingPhoneNumber, setPendingPhoneNumber] = useState('');
-  const { register, handleSubmit, getValues, formState: { isSubmitting } } = useForm<RegisterRequest>();
+  const [pendingEmail, setPendingEmail] = useState('');
+  const { register, getValues, trigger, formState: { isSubmitting } } = useForm<RegisterRequest>();
+
+  const buildRegisterStartPayload = (): RegisterStartRequest => {
+    const rawPhoneNumber = (getValues('phoneNumber') || '').replace(/\D/g, '');
+
+    return {
+      firstName: getValues('firstName'),
+      lastName: getValues('lastName'),
+      email: activeTab === 'email' ? getValues('email') : undefined,
+      mobileNumber: activeTab === 'mobile' && rawPhoneNumber ? `${countryCode}${rawPhoneNumber}` : undefined,
+    };
+  };
+
+  const buildRegisterConfirmPayload = (data: RegisterRequest): RegisterConfirmRequest => ({
+    firstName: data.firstName,
+    lastName: data.lastName,
+    email: activeTab === 'email' ? data.email : undefined,
+    mobileNumber: activeTab === 'mobile' && data.phoneNumber ? `${countryCode}${data.phoneNumber.replace(/\D/g, '')}` : undefined,
+    password: data.password,
+    otp: otpValue,
+  });
 
   const handleContinue = async () => {
     setError('');
+
+    const fieldsToValidate: Array<keyof RegisterRequest> = ['firstName', 'lastName'];
     if (activeTab === 'email') {
-      setStep('password');
+      fieldsToValidate.push('email');
+    } else {
+      fieldsToValidate.push('phoneNumber');
+    }
+
+    const isValid = await trigger(fieldsToValidate);
+    if (!isValid) {
+      setError(activeTab === 'email' ? 'Please fill in your name and email.' : 'Please fill in your name and mobile number.');
       return;
     }
 
     try {
-      const raw = (getValues('phoneNumber') || '').replace(/\D/g, '');
-      if (!raw) {
+      const payload = buildRegisterStartPayload();
+      if (activeTab === 'email' && !payload.email) {
+        setError('Please enter an email address.');
+        return;
+      }
+      if (activeTab === 'mobile' && !payload.mobileNumber) {
         setError('Please enter a mobile number.');
         return;
       }
 
-      const phoneNumber = `${countryCode}${raw}`;
-      await authService.sendPhoneOtp(phoneNumber);
-      setPendingPhoneNumber(phoneNumber);
+      await authService.startRegister(payload);
+      setPendingPhoneNumber(payload.mobileNumber || '');
+      setPendingEmail(payload.email || '');
       setStep('otp');
     } catch {
-      setError('Failed to send OTP. Check SMS provider settings and try again.');
+      setError('Failed to send OTP. Please check the details and try again.');
     }
   };
 
-  const handleVerifyPhoneOtp = async () => {
+  const handleVerifyOtp = async () => {
     setError('');
-    try {
-      await authService.verifyPhoneOtp(pendingPhoneNumber, otpValue);
-      setStep('password');
-    } catch {
-      setError('Invalid OTP.');
-    }
-  };
 
-  const onSubmit = async (data: RegisterRequest) => {
+    if (otpValue.length !== 6) {
+      setError('Please enter the 6-digit OTP.');
+      return;
+    }
+
+    const hasValidPassword = await trigger('password');
+    if (!hasValidPassword) {
+      setError('Please enter a password with at least 8 characters.');
+      return;
+    }
+
+    const password = getValues('password');
+    if (password !== confirmPassword) {
+      setError('Username or password is incorrect.');
+      return;
+    }
+
     try {
-      setError('');
-      const res = await authService.register(data);
+      const data = getValues();
+      const res = await authService.confirmRegister(buildRegisterConfirmPayload(data));
       loginStore(res.data.token, res.data.user);
       navigate('/dashboard');
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Registration failed.';
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Invalid OTP or registration failed.';
       setError(msg);
     }
   };
@@ -84,8 +128,7 @@ export default function RegisterPage() {
             <h1 className="text-2xl font-bold text-white">Create Account</h1>
             <p className="text-green-200 text-sm mt-1">
               {step === 'details' && 'Fill in your details to get started'}
-              {step === 'otp' && 'Verify your mobile number'}
-              {step === 'password' && 'Set your password'}
+              {step === 'otp' && (activeTab === 'email' ? 'Verify your email address' : 'Verify your mobile number')}
             </p>
           </div>
 
@@ -171,7 +214,7 @@ export default function RegisterPage() {
                     onClick={handleContinue}
                     className="w-full btn-primary py-3 text-lg"
                   >
-                    {activeTab === 'mobile' ? 'SEND OTP' : 'CONTINUE'}
+                    SEND OTP
                   </button>
                 </form>
               </>
@@ -185,7 +228,9 @@ export default function RegisterPage() {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                     </svg>
                   </div>
-                  <p className="text-gray-600 text-sm">Enter the OTP sent to {pendingPhoneNumber}</p>
+                  <p className="text-gray-600 text-sm">
+                    Enter the 6-digit OTP sent to {activeTab === 'email' ? pendingEmail : pendingPhoneNumber}
+                  </p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5 text-center">Enter Verification Code</label>
@@ -199,22 +244,6 @@ export default function RegisterPage() {
                     autoFocus
                   />
                 </div>
-                <button onClick={handleVerifyPhoneOtp} className="w-full btn-primary py-3 text-lg">
-                  Verify & Continue
-                </button>
-              </div>
-            )}
-
-            {step === 'password' && (
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-                <div className="text-center mb-2">
-                  <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <svg className="w-8 h-8 text-brand-green" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                    </svg>
-                  </div>
-                  <p className="text-brand-green font-semibold">Now create your password</p>
-                </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">Create Password</label>
                   <input
@@ -224,15 +253,20 @@ export default function RegisterPage() {
                     placeholder="Minimum 8 characters"
                   />
                 </div>
-                <button type="submit" disabled={isSubmitting} className="w-full btn-primary py-3 text-lg">
-                  {isSubmitting ? (
-                    <span className="flex items-center justify-center gap-2">
-                      <svg className="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
-                      Creating Account...
-                    </span>
-                  ) : 'Create Account'}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Confirm Password</label>
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="input-field"
+                    placeholder="Re-enter password"
+                  />
+                </div>
+                <button onClick={handleVerifyOtp} className="w-full btn-primary py-3 text-lg">
+                  Verify OTP & Create Account
                 </button>
-              </form>
+              </div>
             )}
 
             <div className="mt-6 text-center">

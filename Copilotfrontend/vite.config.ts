@@ -13,12 +13,12 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:5085',
+        target: 'http://10.10.20.24:9000',
         changeOrigin: true,
         secure: false,
       },
       '/hubs': {
-        target: 'http://localhost:5085',
+        target: 'http://10.10.20.24:9000',
         changeOrigin: true,
         secure: false,
         ws: true,
